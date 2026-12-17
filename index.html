@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#35594c">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./icon192.png">
+<title>Café Adritz</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#fff1cf;color:#50342f;font:18px system-ui;text-align:center;overflow:hidden}
+main{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px}
+img{width:min(28vh,144px)}h1,p{margin:0}button{background:#35594c;color:white;border:0;border-radius:20px;padding:14px 32px;font:bold 19px system-ui}
+canvas{position:fixed;inset:0;touch-action:none;outline:0}
+#turn{display:none}@media(orientation:portrait){#turn{display:block;position:fixed;bottom:8%;width:100%;padding:10px;background:#fff1cf}}
+</style>
+<canvas id="canvas" tabindex="0" hidden></canvas>
+<main><img src="./icon192.png" alt=""><h1>Café Adritz</h1>
+<p id="info" role="status">Suche nach neuer Version …</p><button hidden>Spielen</button></main>
+<div id="turn">Dreh dein Handy ins Querformat.</div>
+<script>
+const root = new URL('./',location.href).href;
+const prefix = 'adritz:'+root;
+const info = document.querySelector('#info'), button = document.querySelector('button');
+const canvas = document.querySelector('canvas'), menu = document.querySelector('main');
+function failed(error) {
+  console.error(error);
+  canvas.hidden=true; menu.hidden=false;
+  info.textContent='Start fehlgeschlagen. Prüfe Verbindung, Speicher und WebGL 2.';
+  button.textContent='Erneut versuchen'; button.hidden=false;
+  button.onclick=()=>location.reload();
+}
+async function prepare() {
+  await navigator.serviceWorker.register('./worker.js',{updateViaCache:'none'});
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise(resolve =>
+    navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+  const shell=await caches.open(prefix+'shell');
+  const previous=await shell.match(root+'active');
+  let active=previous && await previous.json();
+  let fallback=false;
+  try {
+    const res=await fetch(root+'release.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(6000)});
+    if (!res.ok) throw Error(res.status);
+    const next=await res.json();
+    if (!/^[a-f0-9]{7,40}$/.test(next.version) || !next.files['game.pck'] || !next.files['game.wasm']) throw Error('Version');
+    const cache=await caches.open(prefix+next.version);
+    let count=0;
+    for (const [file,expected] of Object.entries(next.files)) {
+      const url=root+'r/'+next.version+'/'+file;
+      count++;
+      if (await cache.match(url)) continue;
+      info.textContent='Lade Spiel · '+count+' von '+Object.keys(next.files).length;
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(180000)});
+      if (!response.ok) throw Error(file);
+      const bytes=await response.arrayBuffer();
+      const digest=await crypto.subtle.digest('SHA-256',bytes);
+      const hex=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+      if (hex!==expected) throw Error('Prüfsumme '+file);
+      const type=file.endsWith('.wasm')?'application/wasm':file.endsWith('.js')?'text/javascript':'application/octet-stream';
+      await cache.put(url,new Response(bytes,{headers:{'Content-Type':type,'Content-Length':String(bytes.byteLength)}}));
+    }
+    await shell.put(root+'active',new Response(JSON.stringify(next)));
+    active=next;
+  } catch(e) {
+    if (!active) throw e;
+    fallback=true;
+  }
+  for (const el of document.querySelectorAll("link")) el.href=el.href;
+  const base=document.createElement('base');
+  base.href=root+'r/'+active.version+'/';
+  document.head.append(base);
+  const script=document.createElement('script');
+  script.src='game.js';
+  await new Promise((ok,no)=>{script.onload=ok;script.onerror=no;document.head.append(script)});
+  const id=active.version.slice(0,8);
+  info.textContent=(fallback?'Gespeicherte Version · ':'Build ')+id;
+  button.hidden=false;
+  button.onclick=async()=>{
+    button.hidden=true;
+    navigator.storage?.persist?.().catch(()=>{});
+    document.documentElement.requestFullscreen?.().then(()=>screen.orientation.lock('landscape')).catch(()=>{});
+    info.textContent='Die Küche wird warm …';
+    try {
+      const engine=new Engine({canvas,executable:'game',args:['--',id],canvasResizePolicy:2});
+      canvas.hidden=false;
+      await engine.startGame();
+      menu.hidden=true; canvas.focus();
+      navigator.serviceWorker.controller.postMessage('cleanup');
+    } catch(e) {failed(e)}
+  };
+}
+prepare().catch(failed);
+</script>
+</html>

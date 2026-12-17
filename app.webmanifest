@@ -1,0 +1,7 @@
+{
+ "id":"./","name":"Café Adritz","short_name":"Café Adritz","lang":"de",
+ "start_url":"./","scope":"./","display":"fullscreen","orientation":"landscape",
+ "theme_color":"#35594c","background_color":"#fff1cf",
+ "icons":[{"src":"icon192.png","sizes":"192x192","type":"image/png"},
+          {"src":"icon512.png","sizes":"512x512","type":"image/png"}]
+}
