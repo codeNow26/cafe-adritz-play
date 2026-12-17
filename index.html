@@ -31,6 +31,7 @@ function diagnosticConfig(mode, id) {
   if (mode==='audio') args.push('--audio-driver','Dummy');
   if (mobile || mode==='grafik') args.push('--max-fps','30');
   args.push('--',id);
+  if (mode==='musik') args.push('no-music');
   return {args, canvasResizePolicy:capped?0:2};
 }
 function fitDiagnosticCanvas() {
@@ -91,7 +92,7 @@ async function prepare() {
   await new Promise((ok,no)=>{script.onload=ok;script.onerror=no;document.head.append(script)});
   const id=active.version.slice(0,8);
   info.textContent=(fallback?'Gespeicherte Version · ':'Build ')+id+
-    (diagnostic==='audio'?' · Diagnose ohne Audio':diagnostic==='grafik'?' · Grafikdiagnose (30 FPS)':'');
+    (diagnostic==='audio'?' · Diagnose ohne Audio':diagnostic==='grafik'?' · Grafikdiagnose (30 FPS)':diagnostic==='musik'?' · Nur Küchengeräusche (ohne Musik)':'');
   button.hidden=false;
   button.onclick=async()=>{
     button.hidden=true;
