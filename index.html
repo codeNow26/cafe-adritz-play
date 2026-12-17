@@ -22,6 +22,23 @@ const root = new URL('./',location.href).href;
 const prefix = 'adritz:'+root;
 const info = document.querySelector('#info'), button = document.querySelector('button');
 const canvas = document.querySelector('canvas'), menu = document.querySelector('main');
+const diagnostic = new URLSearchParams(location.search).get('test');
+const mobile = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+const capped = mobile || diagnostic==='grafik';
+const renderWidth = diagnostic==='grafik'?960:1280, renderHeight=renderWidth*9/16;
+function diagnosticConfig(mode, id) {
+  const args=[];
+  if (mode==='audio') args.push('--audio-driver','Dummy');
+  if (mobile || mode==='grafik') args.push('--max-fps','30');
+  args.push('--',id);
+  return {args, canvasResizePolicy:capped?0:2};
+}
+function fitDiagnosticCanvas() {
+  const scale=Math.min(innerWidth/renderWidth,innerHeight/renderHeight);
+  Object.assign(canvas.style,{width:renderWidth*scale+'px',height:renderHeight*scale+'px',
+    left:(innerWidth-renderWidth*scale)/2+'px',top:(innerHeight-renderHeight*scale)/2+'px',
+    right:'auto',bottom:'auto'});
+}
 function failed(error) {
   console.error(error);
   canvas.hidden=true; menu.hidden=false;
@@ -73,7 +90,8 @@ async function prepare() {
   script.src='game.js';
   await new Promise((ok,no)=>{script.onload=ok;script.onerror=no;document.head.append(script)});
   const id=active.version.slice(0,8);
-  info.textContent=(fallback?'Gespeicherte Version · ':'Build ')+id;
+  info.textContent=(fallback?'Gespeicherte Version · ':'Build ')+id+
+    (diagnostic==='audio'?' · Diagnose ohne Audio':diagnostic==='grafik'?' · Grafikdiagnose (30 FPS)':'');
   button.hidden=false;
   button.onclick=async()=>{
     button.hidden=true;
@@ -81,7 +99,12 @@ async function prepare() {
     document.documentElement.requestFullscreen?.().then(()=>screen.orientation.lock('landscape')).catch(()=>{});
     info.textContent='Die Küche wird warm …';
     try {
-      const engine=new Engine({canvas,executable:'game',args:['--',id],canvasResizePolicy:2});
+      if (capped) {
+        canvas.width=renderWidth; canvas.height=renderHeight;
+        fitDiagnosticCanvas();
+        window.addEventListener('resize',fitDiagnosticCanvas);
+      }
+      const engine=new Engine({canvas,executable:'game',...diagnosticConfig(diagnostic,id)});
       canvas.hidden=false;
       await engine.startGame();
       menu.hidden=true; canvas.focus();
